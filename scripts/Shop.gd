@@ -2,7 +2,8 @@ extends Control
 class_name Shop
 ## Loja antes de cada rodada (inclusive a 1a). Secoes fixas na tela, sem abas:
 ## topo = rodada, reroll (sorteia todas as ofertas) e dinheiro; esquerda, de
-## cima pra baixo = almirantes, melhorias/armamento e estaleiro (navios novos);
+## cima pra baixo = almirantes, melhorias/armamento/ordem tatica e estaleiro
+## (navios novos);
 ## direita = sua frota (tiros da rodada, venda de navio, vagas da doca) + Zarpar.
 ## A coluna da quina esquerda fica livre pra AdmiralBar (almirantes que o
 ## jogador ja tem; clicar vende). Nao troca de cena, so fica visivel/invisivel.
@@ -14,6 +15,13 @@ const UPGRADE_PRICE := 5
 const REROLL_BASE_COST := 2
 const OFFER_COUNT := 2
 const SHIP_OFFER_COUNT := 3
+const ORDER_OFFER_COUNT := 1
+## Faixa do meio tem 4 cartas (2 melhorias, 1 armamento, 1 ordem).
+const ITEM_CARD_W := 144
+## Cartas da faixa do meio sao mais estreitas: fonte um pouco menor.
+const ITEM_TITLE_SIZE := 16
+const ITEM_TEXT_SIZE := 13
+const ORDER_VIOLET := Color("#b48cf0")
 const RED := Color("#e43c4f")
 
 const DIM := Color(0.6, 0.63, 0.68, 1)
@@ -43,12 +51,13 @@ var _admiral_offers: Array[Effect] = []
 var _upgrade_offers: Array[ShipUpgradeDef] = []
 var _shot_offers: Array[ShotTypeDef] = []
 var _ship_offers: Array[ShipClassDef] = []
+var _order_offers: Array[OrderDef] = []
 
 func _ready() -> void:
 	reroll_btn.pressed.connect(_on_reroll)
 	load_all_btn.pressed.connect(_load_all)
 	continue_btn.pressed.connect(func(): closed.emit())
-	for sig in [Game.admirals_changed, Game.ships_changed]:
+	for sig in [Game.admirals_changed, Game.ships_changed, Game.orders_changed]:
 		sig.connect(func():
 			if visible:
 				_refresh()
@@ -69,6 +78,7 @@ func _roll_offers() -> void:
 	_upgrade_offers = _pick_random(ShipUpgradeCatalog.all(), OFFER_COUNT)
 	_shot_offers = _pick_random(ShotTypeCatalog.all(), 1)
 	_ship_offers = _pick_random(ShipClassCatalog.all(), SHIP_OFFER_COUNT)
+	_order_offers = _pick_random(OrderCatalog.all(), ORDER_OFFER_COUNT)
 
 ## Almirantes que o jogador ainda nao tem: a loja nao vende repetido (o
 ## efeito so somaria duas vezes). Vendeu, volta a aparecer no proximo sorteio.
@@ -208,6 +218,13 @@ func _apply_shot_type(def: ShotTypeDef, ship: PlayerShip) -> void:
 	Sfx.play(&"buy")
 	_refresh()
 
+## Ordem tatica: vai pra mao (OrderBar) se tiver espaco.
+func _buy_order(def: OrderDef) -> void:
+	if Game.buy_order(def):
+		_order_offers.erase(def)
+		Sfx.play(&"buy")
+		_refresh()
+
 # --- Estaleiro (navios) --------------------------------------------------------
 
 func _buy_ship(def: ShipClassDef) -> void:
@@ -253,6 +270,11 @@ func _refresh() -> void:
 	for st in _shot_offers:
 		upgrade_items.add_child(_make_item_card(st.display_name, st.description, st.price,
 			func(): _buy_shot_type(st), "", "ARMAMENTO"))
+	for od in _order_offers:
+		upgrade_items.add_child(_make_item_card(od.display_name, od.description, od.price,
+			func(): _buy_order(od), "" if Game.has_order_room() else "sem vaga", "ORDEM"))
+	for card in upgrade_items.get_children():
+		(card as Control).custom_minimum_size.x = ITEM_CARD_W
 
 	_clear(ship_items)
 	for def in _ship_offers:
@@ -380,19 +402,20 @@ func _make_item_card(title: String, desc: String, price: int, on_buy: Callable,
 	btn.disabled = blocked != "" or Game.money < price
 	btn.pressed.connect(on_buy)
 	var box := _card_box(btn)
-	box.add_child(_card_label(title, GOLD, HORIZONTAL_ALIGNMENT_LEFT, CARD_TITLE_SIZE))
-	var desc_lbl := _card_label(desc, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, CARD_TEXT_SIZE)
+	box.add_child(_card_label(title, GOLD, HORIZONTAL_ALIGNMENT_LEFT, ITEM_TITLE_SIZE))
+	var desc_lbl := _card_label(desc, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, ITEM_TEXT_SIZE)
 	desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(desc_lbl)
 	var foot := HBoxContainer.new()
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(foot)
 	var price_lbl := _card_label(blocked if blocked != "" else "$%d" % price,
-		RED if blocked != "" else GOLD, HORIZONTAL_ALIGNMENT_LEFT, CARD_TITLE_SIZE)
+		RED if blocked != "" else GOLD, HORIZONTAL_ALIGNMENT_LEFT, ITEM_TITLE_SIZE)
 	price_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(price_lbl)
 	if tag != "":
-		var tag_lbl := _card_label(tag, TEAL if tag == "SONAR" else DIM, HORIZONTAL_ALIGNMENT_RIGHT, 14)
+		var tag_color := TEAL if tag == "SONAR" else (ORDER_VIOLET if tag == "ORDEM" else DIM)
+		var tag_lbl := _card_label(tag, tag_color, HORIZONTAL_ALIGNMENT_RIGHT, 14)
 		tag_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF   # sem largura propria, quebraria letra a letra
 		tag_lbl.size_flags_vertical = Control.SIZE_SHRINK_END
 		foot.add_child(tag_lbl)
@@ -473,12 +496,20 @@ func _make_admiral_card(adm: Effect, fleet_full: bool) -> Control:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(box)
-	box.add_child(_card_label(adm.display_name, GOLD, HORIZONTAL_ALIGNMENT_LEFT, CARD_TITLE_SIZE))
-	var desc_lbl := _card_label(adm.description, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, CARD_TEXT_SIZE)
+	# Preco na linha do nome: a faixa ficou mais baixa pra caber as ordens.
+	var head := HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(head)
+	var name_lbl := _card_label(adm.display_name, GOLD, HORIZONTAL_ALIGNMENT_LEFT, CARD_TITLE_SIZE)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(name_lbl)
+	var price_lbl := _card_label("frota cheia" if fleet_full else "$%d" % _admiral_price(), GOLD,
+		HORIZONTAL_ALIGNMENT_RIGHT, CARD_TITLE_SIZE)
+	price_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	head.add_child(price_lbl)
+	var desc_lbl := _card_label(adm.description, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 14)
 	desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(desc_lbl)
-	box.add_child(_card_label("frota cheia" if fleet_full else "$%d" % _admiral_price(), GOLD,
-		HORIZONTAL_ALIGNMENT_LEFT, CARD_TITLE_SIZE))
 	return btn
 
 func _card_box(btn: Button) -> VBoxContainer:

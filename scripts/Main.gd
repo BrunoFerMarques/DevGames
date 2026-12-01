@@ -13,6 +13,7 @@ const LAST_SHOT_DELAY := 0.6   # explosao/respingo do ultimo tiro duram ~0.45s
 @onready var board: Board = $Board
 @onready var fleet_bar: FleetBar = $FleetBar
 @onready var admiral_bar: AdmiralBar = $AdmiralBar
+@onready var order_bar: OrderBar = $OrderBar
 @onready var hud: Hud = $Hud
 @onready var enemy_fleet: EnemyFleetPanel = $EnemyFleet
 @onready var shop: Shop = $Shop
@@ -46,6 +47,11 @@ func _ready() -> void:
 	dock.finished.connect(_open_map)
 	sink.finished.connect(_show_game_over)
 	admiral_bar.sell_requested.connect(_on_sell_admiral)
+	order_bar.bind(board)
+	order_bar.sell_requested.connect(func(o: OrderDef) -> void:
+		if Game.sell_order(o):
+			Sfx.play(&"sell")
+	)
 	game_over.restart.connect(_on_game_over_restart)
 	game_over.resume.connect(_on_resume_checkpoint)
 	start_screen.play.connect(_on_start_play)
@@ -62,7 +68,7 @@ func _ready() -> void:
 	# Abre na tela de inicio; "Jogar" leva pra carta nautica (parada 1) e de
 	# la pra loja comprar tiros.
 	_set_board_visible(false)
-	admiral_bar.visible = false
+	_set_side_bars(false)
 	start_screen.open()
 
 ## "Jogar" na tela de inicio: run do zero (apaga o checkpoint antigo) e carta
@@ -95,7 +101,7 @@ func _on_tutorial_finished(play: bool) -> void:
 		_set_board_visible(false)
 		shop.visible = false
 		level_map.visible = false
-		admiral_bar.visible = false
+		_set_side_bars(false)
 		start_screen.open()
 	)
 
@@ -116,7 +122,7 @@ func _on_round_lost() -> void:
 	Sfx.stop_music()
 	fader.swap(func():
 		_set_board_visible(false)
-		admiral_bar.visible = false
+		_set_side_bars(false)
 		sink.play()
 		Sfx.play(&"gameover")
 	)
@@ -192,7 +198,7 @@ func _on_round_won() -> void:
 func _go_dock() -> void:
 	fader.swap(func():
 		_set_board_visible(false)
-		admiral_bar.visible = false
+		_set_side_bars(false)
 		dock.play(Game.last_stars)
 		Sfx.play_music(&"porto")
 	)
@@ -203,7 +209,7 @@ func _on_victory_menu() -> void:
 	fader.swap(func():
 		victory.visible = false
 		_set_board_visible(false)
-		admiral_bar.visible = false
+		_set_side_bars(false)
 		start_screen.open()
 	)
 
@@ -221,7 +227,7 @@ func _open_map() -> void:
 func _show_map(sail: bool) -> void:
 	_set_board_visible(false)
 	shop.visible = false
-	admiral_bar.visible = false
+	_set_side_bars(false)
 	level_map.visible = true
 	level_map.open(sail)
 	Sfx.play_music(&"porto")
@@ -235,8 +241,9 @@ func _on_map_closed() -> void:
 func _show_shop() -> void:
 	_set_board_visible(false)
 	shop.visible = true
-	admiral_bar.visible = true
+	_set_side_bars(true)
 	admiral_bar.set_sellable(true)
+	order_bar.set_shop_mode(true)
 	shop.open()
 	Sfx.play_music(&"porto")
 
@@ -248,6 +255,7 @@ func _on_shop_closed() -> void:
 		shop.visible = false
 		_set_board_visible(true)
 		admiral_bar.set_sellable(false)
+		order_bar.set_shop_mode(false)
 		board.start_round()
 	)
 
@@ -258,3 +266,9 @@ func _set_board_visible(v: bool) -> void:
 	hud.visible = v
 	enemy_fleet.visible = v
 	streak_glow.visible = v
+
+## Colunas da esquerda (almirantes em cima, ordens taticas embaixo): aparecem
+## juntas no jogo e na loja.
+func _set_side_bars(v: bool) -> void:
+	admiral_bar.visible = v
+	order_bar.visible = v

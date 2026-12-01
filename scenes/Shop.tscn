@@ -64,7 +64,7 @@ layout_mode = 0
 offset_left = 128.0
 offset_top = 72.0
 offset_right = 764.0
-offset_bottom = 242.0
+offset_bottom = 232.0
 
 [node name="VBox" type="VBoxContainer" parent="Admirals"]
 layout_mode = 2
@@ -91,7 +91,7 @@ theme_override_constants/separation = 12
 [node name="Upgrades" type="PanelContainer" parent="."]
 layout_mode = 0
 offset_left = 128.0
-offset_top = 248.0
+offset_top = 238.0
 offset_right = 764.0
 offset_bottom = 440.0
 
@@ -106,7 +106,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.952941, 0.768627, 0.294118, 1)
-text = "MELHORIAS E ARMAMENTOS"
+text = "MELHORIAS, ARMAMENTOS E ORDENS"
 
 [node name="Items" type="HBoxContainer" parent="Upgrades/VBox"]
 layout_mode = 2
