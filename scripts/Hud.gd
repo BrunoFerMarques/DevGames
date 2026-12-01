@@ -25,6 +25,7 @@ const TRACK_PAD := 24.0       # do fim do nome ate o centro da 1a parada (raio +
 const TRACK_Y := 14.0
 const STAT_BG := Color("#12365f")
 const DANGER_ORANGE := Color("#f08a3c")
+const ORDER_VIOLET := Color("#b48cf0")   # ordens taticas (cartas de uso unico)
 
 @onready var track: Control = $VBox/Track
 @onready var boss_box: PanelContainer = $VBox/Boss
@@ -78,6 +79,16 @@ func bind(board: Board) -> void:
 	)
 	reroll_btn.pressed.connect(func(): board.reroll_boss())
 	remove_btn.pressed.connect(func(): board.remove_boss())
+	board.order_pending_changed.connect(func(order: OrderDef) -> void:
+		if order:
+			_flash(shot_name, "%s: escolha a casa" % order.display_name.to_upper(), ORDER_VIOLET)
+		else:
+			shot_name.text = " "
+	)
+	board.order_used.connect(func(order: OrderDef) -> void:
+		if order.target == OrderDef.Target.NONE:
+			_flash(shot_name, order.display_name.to_upper() + "!", ORDER_VIOLET)
+	)
 	_on_round_started()
 
 func _on_round_started() -> void:
@@ -163,6 +174,8 @@ func _on_shot(d: Dictionary) -> void:
 			text = "AFUNDOU! +$%d" % d["loot"] if d.get("loot", 0) > 0 else "AFUNDOU!"
 			if d.get("sonar_refund", 0) > 0:
 				text += "  +%d SONAR" % d["sonar_refund"]
+		if d.get("doubled", false):
+			text += "  DOBRO"
 		_flash(shot_name, text, GOLD if d["sank"] else CREAM)
 	else:
 		_flash(shot_name, "ÁGUA · combo salvo" if d.get("shielded", false) else "AGUA", WATER_BLUE)

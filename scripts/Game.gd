@@ -15,10 +15,17 @@ signal run_started
 signal ships_changed
 ## Musica/efeitos ligados ou desligados nas opcoes (Sfx atualiza os buses).
 signal audio_changed
+## Ordem tatica comprada, usada ou vendida (OrderBar remonta as cartas).
+signal orders_changed
 
 const GRID_SIZE := 10        ## tamanho maximo (layout/camera). Atual = grid_size.
 const MAX_ADMIRALS := 5      ## teto de coringas, igual ao limite de jokers do Balatro.
 const ADMIRAL_SELL_REFUND := 3   ## metade do preco de compra (Shop.ADMIRAL_PRICE = 7)
+## Ordens taticas (cartas de uso unico) guardadas ao mesmo tempo, como os
+## 2 espacos de consumivel do Balatro.
+const MAX_ORDERS := 2
+const ORDER_SELL_REFUND := 1
+const SMUGGLE_CAP := 10          ## Contrabando dobra o dinheiro ate esse ganho
 const CARGO_CHANCE := 0.35       ## chance de cada navio (menos o 1o) ser cargueiro
 const TREASURE_CHANCE := 0.15    ## chance por rodada de ter um navio-tesouro
 const ARMOR_FROM_ANTE := 2       ## blindagem so aparece depois do 1o ante
@@ -78,6 +85,7 @@ const FINAL_ANTE := 8
 
 var nation = null            # Effect ou null
 var admirals: Array = []     # Array de Effect (coringas comprados na loja)
+var orders: Array[OrderDef] = []   # ordens taticas guardadas (uso unico)
 var player_ships: Array[PlayerShip] = []   # Frota de navios-carta do jogador
 var money: int = START_MONEY
 var ante: int = 1
@@ -132,6 +140,8 @@ func _ready() -> void:
 
 func reset_run() -> void:
 	admirals.clear()
+	orders.clear()
+	orders_changed.emit()
 	money = START_MONEY
 	ante = 1
 	round_in_ante = 1
@@ -163,6 +173,62 @@ func sell_admiral(adm: Effect) -> bool:
 	admirals.erase(adm)
 	add_money(ADMIRAL_SELL_REFUND)
 	admirals_changed.emit()
+	return true
+
+# --- Ordens taticas ------------------------------------------------------------
+
+func has_order_room() -> bool:
+	return orders.size() < MAX_ORDERS
+
+## Loja: debita o preco e guarda a ordem. False se nao cabe ou falta dinheiro.
+func buy_order(order: OrderDef) -> bool:
+	if not has_order_room() or not spend_money(order.price):
+		return false
+	orders.append(order)
+	orders_changed.emit()
+	return true
+
+## Ordem gasta (o efeito ja aconteceu): sai da mao.
+func consume_order(order: OrderDef) -> void:
+	orders.erase(order)
+	orders_changed.emit()
+
+func sell_order(order: OrderDef) -> bool:
+	if not orders.has(order):
+		return false
+	consume_order(order)
+	add_money(ORDER_SELL_REFUND)
+	return true
+
+## Motivo pra ordem de fora da batalha (dinheiro, almirante) nao valer agora;
+## "" = pode usar. As de batalha o Board responde (Board.order_block).
+func global_order_block(order: OrderDef) -> String:
+	match order.id:
+		&"contrabando":
+			if money <= 0:
+				return "Sem dinheiro para dobrar."
+		&"recrutamento":
+			if admirals.size() >= MAX_ADMIRALS:
+				return "Sem vaga de almirante."
+	return ""
+
+## Aplica e gasta uma ordem de fora da batalha. False se nao vale agora.
+func use_global_order(order: OrderDef) -> bool:
+	if global_order_block(order) != "" or not orders.has(order):
+		return false
+	match order.id:
+		&"contrabando":
+			add_money(mini(money, SMUGGLE_CAP))
+		&"recrutamento":
+			var pool := AdmiralCatalog.all().filter(func(a: Effect) -> bool:
+				return not admirals.any(func(b: Effect) -> bool: return b.id == a.id))
+			if pool.is_empty():
+				return false
+			admirals.append(pool.pick_random())
+			admirals_changed.emit()
+		_:
+			return false
+	consume_order(order)
 	return true
 
 ## Gasta dinheiro (loja). Retorna false sem efeito se nao tiver o suficiente.
@@ -480,6 +546,7 @@ func _save_checkpoint() -> void:
 		"ante": ante + 1,
 		"money": money,
 		"admirals": admirals.map(func(a: Effect) -> StringName: return a.id),
+		"orders": orders.map(func(o: OrderDef) -> StringName: return o.id),
 		"ships": ships,
 		"log": route_log.duplicate(true),
 		"difficulty": difficulty,
@@ -496,6 +563,11 @@ func load_checkpoint() -> void:
 		for adm in AdmiralCatalog.all():
 			if adm.id == adm_id:
 				admirals.append(adm)
+	for order_id in checkpoint.get("orders", []):
+		var order := OrderCatalog.by_id(order_id)
+		if order:
+			orders.append(order)
+	orders_changed.emit()
 	# Checkpoint de antes do Estaleiro nao guarda a classe: fica a frota inicial.
 	var saved: Array = checkpoint["ships"]
 	if saved.all(func(d: Dictionary) -> bool: return d.has("class")):

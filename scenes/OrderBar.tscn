@@ -1,0 +1,17 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/OrderBar.gd" id="1"]
+
+[node name="OrderBar" type="VBoxContainer"]
+layout_mode = 3
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = -230.0
+offset_right = 110.0
+offset_bottom = -10.0
+grow_vertical = 0
+theme_override_constants/separation = 6
+alignment = 2
+script = ExtResource("1")

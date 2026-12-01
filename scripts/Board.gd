@@ -20,6 +20,10 @@ signal enemy_fleet_changed
 signal round_started
 signal round_won
 signal round_lost
+## Ordem de alvo esperando o clique na casa (null = saiu do modo de mira).
+signal order_pending_changed(order: OrderDef)
+## Ordem tatica aplicada (Hud anuncia, OrderBar mostra o que ficou ativo).
+signal order_used(order: OrderDef)
 
 const BASE_HIT_CHIPS := 10
 const SINK_BONUS_CHIPS := 50
@@ -38,6 +42,7 @@ const CellScene: PackedScene = preload("res://scenes/Cell.tscn")
 const COORD_COLOR := Color(0.184, 0.749, 0.69, 0.85)   # Sonar, levemente apagado
 const SUB_TINT := Color(0.7, 0.92, 0.85)   # segmento de submarino quando aparece
 const MINE_SHOT_PENALTY := 1                # tiros extras que a mina tira do navio
+const ORDER_AMMO := 2                       # tiros que a ordem Municao Extra da
 const PLACE_TRIES := 50                     # recomecos da frota antes de desistir de um navio
 const DIAGONALS: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
 const COUNT_COLOR := Color("#f3c44b")
@@ -82,6 +87,17 @@ var _round_committed: bool = false   # true apos o 1o tiro/sonar da rodada
 var _row_counts: Array[Label] = []
 var _col_counts: Array[Label] = []
 
+# --- Ordens taticas ---
+## Ordem de alvo (Bombardeio, Reconhecimento...) esperando o clique na casa.
+var pending_order: OrderDef = null
+## Fogo Concentrado: o proximo acerto dobra o mult.
+var double_next_hit: bool = false
+## Disciplina: o proximo tiro na agua nao zera o combo.
+var combo_guard: bool = false
+## Bombardeio dispara "de fora" da frota: navio sem carga, vantagem nem
+## melhoria, so pra conta do tiro (_score_strikes) e a animacao.
+var _order_ship := PlayerShip.new(&"ordem", "Bombardeio", PlayerShip.Kind.SHOT, 0)
+
 ## Chamado pelo Main quando a loja fecha (inclusive antes da 1a rodada),
 ## porque os tiros sao comprados antes de cada rodada.
 func start_round() -> void:
@@ -96,6 +112,9 @@ func start_round() -> void:
 	_busy = false
 	_round_id += 1
 	selected_ship = null
+	double_next_hit = false
+	combo_guard = false
+	_set_pending(null)
 	_build_grid()
 	if Game.fixed_layout.is_empty():
 		_place_fleet(Game.enemy_fleet)
@@ -119,6 +138,8 @@ func start_round() -> void:
 func select_ship(ship: PlayerShip) -> void:
 	if not _active or ship == null or not ship.has_charge():
 		return
+	# Escolher navio sai da mira da ordem (ela continua na mao).
+	_set_pending(null)
 	selected_ship = ship
 	ship_selected.emit(selected_ship)
 
@@ -322,10 +343,15 @@ func _combo_mult() -> int:
 	return maxi(0, streak - 1)
 
 func _on_cell_shot(coord: Vector2i) -> void:
-	if not _active or _busy or selected_ship == null:
+	if not _active or _busy:
 		return
 	var cell: Cell = cells[coord]
 	if not cell.is_shootable():
+		return
+	if pending_order:
+		_use_cell_order(coord)
+		return
+	if selected_ship == null:
 		return
 	_round_committed = true
 
@@ -497,6 +523,10 @@ func _score_strikes(coord: Vector2i, strikes: Array[Dictionary], firing_ship: Pl
 		if not _keeps_combo_on_water(_water_count):
 			# Destroyer segura o combo na 1a agua da rodada (so gasta se tinha combo).
 			shielded = streak > 0 and firing_ship.use_water_shield()
+			# Ordem Disciplina: mesma coisa, uma vez, em qualquer navio.
+			if not shielded and streak > 0 and combo_guard:
+				combo_guard = false
+				shielded = true
 			if not shielded:
 				streak = 0
 
@@ -523,6 +553,11 @@ func _score_strikes(coord: Vector2i, strikes: Array[Dictionary], firing_ship: Pl
 			Game.nation.on_shot(ctx)
 		for adm in Game.admirals:
 			adm.on_shot(ctx)
+	# Ordem Fogo Concentrado: por ultimo, dobra o mult ja somado.
+	var doubled := is_hit and double_next_hit
+	if doubled:
+		double_next_hit = false
+		ctx["mult"] = float(ctx["mult"]) * 2.0
 
 	var gained: int = int(floor(float(ctx["chips"]) * float(ctx["mult"])))
 	score += gained
@@ -552,6 +587,7 @@ func _score_strikes(coord: Vector2i, strikes: Array[Dictionary], firing_ship: Pl
 		"hits": hits,
 		"sonar_refund": sonar_refund,
 		"shielded": shielded,
+		"doubled": doubled,
 	})
 	_refresh_line_counts()
 	score_changed.emit(score, target)
@@ -678,6 +714,120 @@ func base_reward() -> int:
 func _overkill_reward() -> int:
 	var excess := float(score - target) / float(maxi(target, 1))
 	return clampi(int(floor(excess / OVERKILL_STEP)), 0, OVERKILL_REWARD_CAP)
+
+# --- Ordens taticas ------------------------------------------------------------
+
+## Motivo pra ordem de batalha nao valer agora ("" = pode usar).
+func order_block(order: OrderDef) -> String:
+	if not _active or _busy:
+		return "Só durante a rodada."
+	match order.id:
+		&"caca_minas":
+			if not cells.values().any(func(c: Cell) -> bool: return c.has_mine):
+				return "Não há minas na grade."
+		&"fogo":
+			if double_next_hit:
+				return "Já está valendo."
+		&"disciplina":
+			if combo_guard:
+				return "Já está valendo."
+	return ""
+
+## Usar ordem de batalha: as de alvo entram na mira (o clique na casa aplica,
+## ver _use_cell_order); as outras valem na hora. False se nao deu.
+func use_order(order: OrderDef) -> bool:
+	if order_block(order) != "" or not Game.orders.has(order):
+		return false
+	if order.target == OrderDef.Target.CELL:
+		# Mesmo botao de novo cancela a mira.
+		_set_pending(null if pending_order == order else order)
+		return true
+	match order.id:
+		&"caca_minas":
+			_sweep_mines()
+		&"municao":
+			var ship := _ammo_target()
+			if ship == null:
+				return false
+			ship.charges += ORDER_AMMO
+			_round_committed = true
+			_recalc_pools()
+			Sfx.play(&"load")
+		&"fogo":
+			double_next_hit = true
+			Sfx.play(&"lock")
+		&"disciplina":
+			combo_guard = true
+			Sfx.play(&"shield")
+		_:
+			return false
+	Game.consume_order(order)
+	order_used.emit(order)
+	return true
+
+func cancel_order() -> void:
+	_set_pending(null)
+
+func _set_pending(order: OrderDef) -> void:
+	if pending_order == order:
+		return
+	pending_order = order
+	order_pending_changed.emit(order)
+
+## Municao Extra vai pro navio de tiro selecionado; sem selecao, pro 1o da frota.
+func _ammo_target() -> PlayerShip:
+	if selected_ship and selected_ship.kind == PlayerShip.Kind.SHOT:
+		return selected_ship
+	for ship in Game.player_ships:
+		if ship.kind == PlayerShip.Kind.SHOT:
+			return ship
+	return null
+
+## Caca-Minas: toda mina some e a casa vira agua deduzida (achada no sonar
+## ou nao). Mina ja detonada fica como esta.
+func _sweep_mines() -> void:
+	var n := 0
+	for c: Cell in cells.values():
+		if not c.has_mine:
+			continue
+		c.has_mine = false
+		n += 1
+		if c.state == Cell.State.SONAR_MINE:
+			c.state = Cell.State.HIDDEN
+		c.mark_clear()
+	mines_total -= n
+	Sfx.play(&"sonar")
+	enemy_fleet_changed.emit()
+
+## Clique na casa com uma ordem de alvo na mira: aplica e gasta a ordem.
+func _use_cell_order(coord: Vector2i) -> void:
+	var order := pending_order
+	_set_pending(null)
+	if not Game.orders.has(order):
+		return
+	Game.consume_order(order)
+	order_used.emit(order)
+	match order.id:
+		&"bombardeio":
+			_round_committed = true
+			if shot_fx:
+				_busy = true
+				var round_id := _round_id
+				await shot_fx.fire(_order_ship, cells[coord].get_global_rect())
+				if round_id != _round_id:
+					return
+				_busy = false
+			var strikes: Array[Dictionary] = []
+			for p in _shot_targets(coord, PlayerShip.Shot.SALVO):
+				strikes.append(_strike(p, PlayerShip.Shot.NORMAL))
+			_score_strikes(coord, strikes, _order_ship)
+		&"reconhecimento":
+			Sfx.play(&"sonar")
+			for x in gsize:
+				cells[Vector2i(x, coord.y)].reveal_sonar()
+		&"sinalizador":
+			Sfx.play(&"sonar")
+			use_sonar_box(coord, 3, true)
 
 ## Atalho de teste (Main, so em build de debug): bate a meta e encerra a
 ## rodada como vitoria.

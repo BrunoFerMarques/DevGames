@@ -174,7 +174,7 @@ func _build_steps() -> Array[Dictionary]:
 			"rect": func() -> Rect2: return (_shop.get_node("Admirals") as Control).get_global_rect(),
 			"text": "Entre as rodadas você passa na LOJA. ALMIRANTES são cartas com efeito na run inteira (até 5). Na loja, clique num almirante seu para vendê-lo."},
 		{"on": &"next", "rect": func() -> Rect2: return (_shop.get_node("Upgrades") as Control).get_global_rect(),
-			"text": "MELHORIAS fortalecem um navio. ARMAMENTOS trocam o tiro dele: Ogiva Perfurante fura blindagem, Torpedo corre a linha, Salva em Cruz acerta 5 casas."},
+			"text": "MELHORIAS fortalecem um navio. ARMAMENTOS trocam o tiro dele: Ogiva Perfurante fura blindagem, Torpedo corre a linha, Salva em Cruz acerta 5 casas. ORDENS são cartas de uso único: ficam no canto de baixo à esquerda e você usa na hora certa."},
 		{"on": &"next", "rect": func() -> Rect2: return (_shop.get_node("Shipyard") as Control).get_global_rect(),
 			"text": "No ESTALEIRO você compra navios novos; o botão $ da sua frota vende. Cada navio ocupa vagas e a soma não pode passar da Doca."},
 		{"on": &"next", "rect": func() -> Rect2: return _shop.reroll_btn.get_global_rect(),
