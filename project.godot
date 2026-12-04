@@ -10,10 +10,12 @@ config_version=5
 
 [application]
 
-config/name="Battleship"
+config/name="RogueShip"
 run/main_scene="res://scenes/Main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Battleship"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://img/RogueShip_icone.png"
 
 [autoload]
 
