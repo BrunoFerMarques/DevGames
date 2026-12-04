@@ -22,7 +22,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if fill_parent:
-		set_anchors_preset(Control.PRESET_FULL_RECT)
+		# Sem isso o TextureRect exige o tamanho do quadro (64px) como minimo e
+		# vaza da celula (32-56px) pra direita e pra baixo.
+		expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	_build_frames()
 	_timer = Timer.new()

@@ -111,8 +111,13 @@ func _ready() -> void:
 
 func _new_overlay() -> TextureRect:
 	var rect := TextureRect.new()
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Ocupa a celula exata: a textura (64px) nao vira tamanho minimo, senao o
+	# overlay vaza da casa (32-56px) e o casco girado sai do lugar.
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# Gira em torno do centro mesmo se a celula mudar de tamanho depois.
+	rect.resized.connect(func() -> void: rect.pivot_offset = rect.size / 2.0)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rect.visible = false
 	add_child(rect)
