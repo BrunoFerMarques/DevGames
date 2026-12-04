@@ -61,6 +61,8 @@ const RESERVED_SIDE := 340   # Hud (316 + margem); grade centralizada reserva do
 const ENEMY_BOW: Texture2D = preload("res://sprites/inimigo/ship_bow_hit.png")
 const ENEMY_MID: Texture2D = preload("res://sprites/inimigo/ship_mid_hit.png")
 const ENEMY_STERN: Texture2D = preload("res://sprites/inimigo/ship_stern_hit.png")
+## Bote de 1 casa: barco inteiro (popa + proa) numa casa so.
+const ENEMY_SINGLE: Texture2D = preload("res://sprites/inimigo/ship_single_hit.png")
 
 @onready var grid: GridContainer = $Margin/VBox/GridFrame/GridPanel/Grid
 
@@ -270,7 +272,8 @@ func _free_spots(s: int, blocked: Dictionary) -> Array:
 func _put_ship(def: EnemyShipDef, body: Array[Vector2i], horiz: bool) -> void:
 	# Sprites apontam pra direita (popa arredondada na esquerda, proa afilada
 	# na direita); 90 graus vira pra baixo. body cresce pra direita/baixo,
-	# entao a popa e' o 1o segmento e a proa o ultimo. Bote de 1 casa e' so proa.
+	# entao a popa e' o 1o segmento e a proa o ultimo. Bote de 1 casa tem
+	# sprite proprio com o barco inteiro.
 	var rot_deg := 0.0 if horiz else 90.0
 	for i in body.size():
 		var p: Vector2i = body[i]
@@ -280,7 +283,9 @@ func _put_ship(def: EnemyShipDef, body: Array[Vector2i], horiz: bool) -> void:
 		if def.sonar_proof:
 			cells[p].ship_tint = SUB_TINT
 		var tex: Texture2D = ENEMY_MID
-		if i == body.size() - 1:
+		if body.size() == 1:
+			tex = ENEMY_SINGLE
+		elif i == body.size() - 1:
 			tex = ENEMY_BOW
 		elif i == 0:
 			tex = ENEMY_STERN
