@@ -8,6 +8,10 @@ const FADE_TIME := 0.25
 
 var _busy: bool = false
 
+## Cortina no meio de uma troca (Main nao deixa pausar nessa hora).
+func is_busy() -> bool:
+	return _busy
+
 func _ready() -> void:
 	color = Color("#0a1b33")
 	modulate.a = 0.0

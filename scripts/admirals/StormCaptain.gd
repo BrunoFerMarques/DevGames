@@ -6,8 +6,8 @@ const WATER_CHIPS := 5
 
 func _init() -> void:
 	id = &"storm"
-	display_name = "Capitao Tempestade"
-	description = "Tiros n'agua tambem rendem %d chips e nao zeram o combo." % WATER_CHIPS
+	display_name = "Capitão Tempestade"
+	description = "Tiros n'água também rendem %d fichas e não zeram o combo." % WATER_CHIPS
 	portrait = preload("res://sprites/almirantes/capitao_tempestade.png")
 
 func on_shot(ctx: Dictionary) -> void:

@@ -57,7 +57,7 @@ const STARTING_FLEET: Array[StringName] = [&"battleship", &"cruiser", &"destroye
 enum Stop { NORMAL, DANGER, TREASURE }
 const STOP_NAMES := {
 	Stop.NORMAL: "Rota segura",
-	Stop.DANGER: "Aguas perigosas",
+	Stop.DANGER: "Águas perigosas",
 	Stop.TREASURE: "Rota do tesouro",
 }
 const STOP_DESCS := {
@@ -110,6 +110,8 @@ var _base_target_score: int = 350   # meta antes do desafio de boss
 var stop_lane: int = -1      # rota da rodada atual: 0 segura, 1 especial, -1 sem escolha
 var route_log: Dictionary = {}   # indice global da parada -> {lane, stars}
 var last_stars: int = 0      # estrelas da ultima vitoria (doca mostra)
+## Resumo do dinheiro da ultima vitoria: [[texto, valor], ...] (doca mostra).
+var last_earnings: Array = []
 var _specials: Dictionary = {}   # ante -> [Stop, Stop] especial das rodadas 1 e 2
 var _bosses: Dictionary = {}     # ante -> Effect (sorteado cedo pro mapa mostrar)
 

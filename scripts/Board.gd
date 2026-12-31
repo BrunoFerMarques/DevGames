@@ -36,6 +36,9 @@ const ROUND_BASE_REWARD := 8
 ## fim da run uma rodada pagava centenas de dolares.
 const OVERKILL_STEP := 0.25
 const OVERKILL_REWARD_CAP := 4
+## Frota inimiga toda afundada com tiro sobrando: a rodada acaba na hora e
+## cada tiro que sobrou vira $ (como as maos que sobram no Balatro).
+const LEFTOVER_SHOT_REWARD := 1
 const SONAR_SPAN := 3   # casas que o sonar base revela na linha clicada
 const SONAR_WIDE_STEP := 2   # casas de largura por nivel de Varredura Larga
 const CellScene: PackedScene = preload("res://scenes/Cell.tscn")
@@ -86,6 +89,7 @@ var _water_count: int = 0
 var mines_total: int = 0
 var mines_exploded: int = 0
 var _round_committed: bool = false   # true apos o 1o tiro/sonar da rodada
+var _round_loot: int = 0             # $ de saque da rodada (resumo na doca)
 var _row_counts: Array[Label] = []
 var _col_counts: Array[Label] = []
 
@@ -109,6 +113,7 @@ func start_round() -> void:
 	score = 0
 	streak = 0
 	_water_count = 0
+	_round_loot = 0
 	_round_committed = false
 	_active = true
 	_busy = false
@@ -575,6 +580,7 @@ func _score_strikes(coord: Vector2i, strikes: Array[Dictionary], firing_ship: Pl
 		loot += hits
 	if loot > 0:
 		Game.add_money(loot)
+		_round_loot += loot
 	var sonar_refund := _refund_sonar(sunk_ships.size())
 	if not sunk_ships.is_empty():
 		enemy_fleet_changed.emit()
@@ -684,29 +690,57 @@ func _recalc_pools() -> void:
 	sonar_changed.emit(sonar_left)
 	fleet_changed.emit()
 
-## So termina a rodada quando os tiros acabam - bater a meta nao para na hora,
-## deixa o jogador gastar os tiros restantes (pontuar mais / testar upgrades).
+## A rodada termina quando os tiros acabam ou quando a frota inimiga inteira
+## afunda. Bater a meta sozinho nao para: enquanto tem navio no mar, o jogador
+## gasta os tiros pra pontuar mais. Afundou tudo com tiro sobrando: vitoria na
+## hora (se bateu a meta) e cada tiro que sobrou vira LEFTOVER_SHOT_REWARD.
 func _check_end() -> void:
-	if shots_left > 0:
+	if shots_left > 0 and not fleet_sunk():
 		return
 	_active = false
+	var leftover := shots_left
+	_set_pending(null)
 	Game.clear_bought_shots()
 	if score >= target:
-		_run_round_end_effects()
+		_run_round_end_effects(leftover)
 		round_won.emit()
 	else:
 		round_lost.emit()
 
-func _run_round_end_effects() -> void:
+## Todos os navios inimigos da rodada afundados.
+func fleet_sunk() -> bool:
+	return not enemy_ships.is_empty() and enemy_ships.all(is_sunk)
+
+## Paga a vitoria e monta o resumo do dinheiro (Game.last_earnings) que a
+## doca mostra: so entram as linhas que renderam alguma coisa.
+func _run_round_end_effects(leftover_shots: int) -> void:
 	var ctx: Dictionary = {"score": score, "target": target, "game": Game}
-	Game.add_money(base_reward() + _overkill_reward())
+	var base := base_reward()
+	var overkill := _overkill_reward()
+	var shots_money := leftover_shots * LEFTOVER_SHOT_REWARD
+	Game.add_money(base + overkill + shots_money)
+	var before := Game.money
 	if Game.nation:
 		Game.nation.on_round_end(ctx)
 	for adm in Game.admirals:
 		adm.on_round_end(ctx)
+	var effects_money := Game.money - before
 	# Por ultimo: estrelas, bonus da rota e checkpoint (se era o chefe) ja
 	# com todo o dinheiro da vitoria no bolso.
-	Game.record_win(score, target)
+	var bonus := Game.record_win(score, target)
+	var star_money := (Game.last_stars - 1) * Game.STAR_BONUS
+	var lines: Array = []
+	for entry in [
+		["Vitória", base],
+		["Passou da meta", overkill + star_money],
+		["Águas perigosas", bonus - star_money],
+		["Tiros que sobraram", shots_money],
+		["Saque dos navios", _round_loot],
+		["Almirantes", effects_money],
+	]:
+		if int(entry[1]) != 0:
+			lines.append(entry)
+	Game.last_earnings = lines
 
 ## Recompensa fixa da vitoria; dificuldade "Marinheiro" corta na 1a rodada
 ## de cada ante.
@@ -833,6 +867,17 @@ func _use_cell_order(coord: Vector2i) -> void:
 		&"sinalizador":
 			Sfx.play(&"sonar")
 			use_sonar_box(coord, 3, true)
+
+## Pausa so com a rodada valendo e sem tiro no ar (a animacao do projetil
+## termina antes; depois do ultimo tiro a rodada ja esta encerrando).
+func can_pause() -> bool:
+	return _active and not _busy
+
+## Pausa -> menu no meio da rodada: para de aceitar tiro e sai da mira. A
+## proxima start_round monta tudo de novo.
+func abort_round() -> void:
+	_active = false
+	_set_pending(null)
 
 ## Atalho de teste (Main, so em build de debug): bate a meta e encerra a
 ## rodada como vitoria.

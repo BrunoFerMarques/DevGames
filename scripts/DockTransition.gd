@@ -8,6 +8,7 @@ class_name DockTransition
 ## Water recorta na linha do cais (y 236): respingo nao invade o concreto.
 ## A posicao de atracacao e' a do Ship na cena - arraste no editor pra ajustar.
 ## Embaixo do titulo, as estrelas da rodada (Game.record_win) estouram uma a uma.
+## Embaixo delas, o resumo do dinheiro (Game.last_earnings) entra linha a linha.
 
 signal finished
 
@@ -22,6 +23,9 @@ const STAR_RADIUS := 24.0
 const STAR_GAP := 64.0
 const GOLD := Color("#f3c44b")
 const STAR_OFF := Color(0.039216, 0.105882, 0.2, 0.8)
+const LINE_TIME := 0.18      # entre uma linha do resumo e a proxima
+const EARNINGS_HOLD := 1.2   # parado no cais a mais, pra dar tempo de ler o resumo
+const DIM := Color(0.6, 0.63, 0.68, 1)
 
 @onready var stage: Control = $Stage
 @onready var ship: Control = $Stage/Water/Ship
@@ -30,6 +34,8 @@ const STAR_OFF := Color(0.039216, 0.105882, 0.2, 0.8)
 @onready var bow_wave: SpriteSheetPlayer = $Stage/Water/Ship/BowWave
 @onready var smoke: SpriteSheetPlayer = $Stage/Water/Ship/Smoke
 @onready var stars: Control = $Stars
+@onready var earnings: PanelContainer = $Earnings
+@onready var earnings_lines: GridContainer = $Earnings/Lines
 
 var _dock_x: float
 var _tween: Tween
@@ -48,7 +54,8 @@ func _ready() -> void:
 	stars.draw.connect(_draw_stars)
 	_fit_stage()
 
-func play(star_count: int = 0) -> void:
+## `money_lines`: [[texto, valor], ...] do Board (resumo do dinheiro).
+func play(star_count: int = 0, money_lines: Array = []) -> void:
 	visible = true
 	_done = false
 	_star_count = star_count
@@ -56,6 +63,7 @@ func play(star_count: int = 0) -> void:
 	if star_count > 0:
 		create_tween().tween_property(self, "_stars_shown", float(star_count), STAR_TIME * star_count) \
 			.set_delay(STAR_DELAY)
+	_show_earnings(money_lines, STAR_DELAY + STAR_TIME * star_count)
 	_fit_stage()
 	# Comeca logo fora da borda esquerda; a esteira fica pra tras, fora da tela.
 	ship.position.x = -ship.size.x
@@ -74,8 +82,40 @@ func play(star_count: int = 0) -> void:
 	# Parou: esteira e onda de proa somem, so a fumaca continua.
 	_tween.tween_property(wake_slow, "modulate:a", 0.0, FADE_TIME)
 	_tween.parallel().tween_property(bow_wave, "modulate:a", 0.0, FADE_TIME)
-	_tween.tween_interval(HOLD_TIME)
+	_tween.tween_interval(HOLD_TIME + (EARNINGS_HOLD if earnings.visible else 0.0))
 	_tween.tween_callback(_finish)
+
+## Uma linha por fonte de dinheiro e o total; cada linha aparece depois da
+## anterior, comecando quando as estrelas terminam.
+func _show_earnings(money_lines: Array, delay: float) -> void:
+	for c in earnings_lines.get_children():
+		c.queue_free()
+	earnings.visible = not money_lines.is_empty()
+	if not earnings.visible:
+		return
+	var total := 0
+	var rows: Array = []
+	for entry in money_lines:
+		total += int(entry[1])
+		rows.append(_add_row(str(entry[0]), int(entry[1]), false))
+	rows.append(_add_row("Total", total, true))
+	for i in rows.size():
+		for lbl in rows[i]:
+			lbl.modulate.a = 0.0
+			create_tween().tween_property(lbl, "modulate:a", 1.0, 0.15).set_delay(delay + LINE_TIME * i)
+
+func _add_row(text: String, value: int, is_total: bool) -> Array:
+	var name_lbl := Label.new()
+	name_lbl.text = text
+	name_lbl.add_theme_color_override("font_color", GOLD if is_total else DIM)
+	var value_lbl := Label.new()
+	value_lbl.text = ("+$%d" % value) if value >= 0 else ("-$%d" % -value)
+	value_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	value_lbl.add_theme_color_override("font_color", GOLD)
+	earnings_lines.add_child(name_lbl)
+	earnings_lines.add_child(value_lbl)
+	return [name_lbl, value_lbl]
 
 ## 3 estrelas vazias; as ganhas crescem passando do tamanho e assentam.
 func _draw_stars() -> void:

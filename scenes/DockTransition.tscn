@@ -139,3 +139,23 @@ offset_top = 84.0
 offset_bottom = 140.0
 grow_horizontal = 2
 mouse_filter = 2
+
+[node name="Earnings" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -150.0
+offset_top = 146.0
+offset_right = 150.0
+offset_bottom = 146.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Lines" type="GridContainer" parent="Earnings"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 32
+theme_override_constants/v_separation = 0
+columns = 2

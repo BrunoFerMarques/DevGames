@@ -6,8 +6,8 @@ const PENALTY := 20
 
 func _init() -> void:
 	id = &"armored_boss"
-	display_name = "Casco Reforcado"
-	description = "Cascos reforcados: bonus de afundamento reduzido em %d chips." % PENALTY
+	display_name = "Casco Reforçado"
+	description = "Cascos reforçados: bônus de afundamento reduzido em %d fichas." % PENALTY
 
 func on_shot(ctx: Dictionary) -> void:
 	if ctx.get("sank", false):

@@ -4,7 +4,7 @@ class_name AdmiralCoral
 
 func _init() -> void:
 	id = &"coral"
-	display_name = "Capita Coral"
+	display_name = "Capitã Coral"
 	description = "+1 de mult extra a cada 3 de combo."
 	portrait = preload("res://sprites/almirantes/capita_coral.png")
 

@@ -4,7 +4,7 @@ class_name BossRoughSea
 
 func _init() -> void:
 	id = &"rough_sea_boss"
-	display_name = "Mare Brava"
+	display_name = "Maré Brava"
 	description = "Mar agitado: -1 tiro em cada navio de ataque nesta rodada."
 
 func modify_shots(n: int) -> int:
