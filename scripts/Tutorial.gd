@@ -166,9 +166,9 @@ func _build_steps() -> Array[Dictionary]:
 		{"on": &"shot", "rect": _cell(3, 4),
 			"text": "O navio segue para baixo. Afunde em D5!"},
 		{"on": &"won",
-			"text": "Sem tiros, a rodada acaba e conta os pontos..."},
+			"text": "Frota inimiga afundada! A rodada acaba quando os navios inimigos afundam ou quando seus tiros acabam..."},
 		{"on": &"next", "rect": func() -> Rect2: return _hud.money_box.get_global_rect(),
-			"text": "Meta batida! A vitória paga $8, passar da meta paga um bônus e o Cargueiro deu $4 de saque. Se os tiros acabarem abaixo da meta, sua frota afunda: fim de jogo."},
+			"text": "Meta batida! A vitória paga $8, passar da meta paga um bônus, o Cargueiro deu $4 de saque e cada tiro que sobra vale $1. Se a rodada acabar abaixo da meta, sua frota afunda: fim de jogo."},
 		# --- Tour da loja (so leitura) ---
 		{"on": &"next", "screen": &"shop",
 			"rect": func() -> Rect2: return (_shop.get_node("Admirals") as Control).get_global_rect(),

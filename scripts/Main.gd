@@ -7,6 +7,9 @@ extends Control
 ## naufragio (SinkTransition) antes do GameOver. Toda troca de tela passa
 ## pela cortina (ScreenFader) em vez de corte seco. Durante a rodada,
 ## ImpactFx treme a tela e StreakGlow esquenta as bordas com o combo.
+## Na batalha, na loja e no mapa da pra pausar (PauseMenu): Esc, botao voltar
+## do Android ou o botao "II", que o Main posiciona em cada tela. TouchHint
+## mostra as descricoes no toque longo (celular nao tem mouse por cima).
 
 const LAST_SHOT_DELAY := 0.6   # explosao/respingo do ultimo tiro duram ~0.45s
 
@@ -28,6 +31,8 @@ const LAST_SHOT_DELAY := 0.6   # explosao/respingo do ultimo tiro duram ~0.45s
 @onready var impact: ImpactFx = $ImpactFx
 @onready var tutorial: Tutorial = $Tutorial
 @onready var victory: Victory = $Victory
+@onready var pause_menu: PauseMenu = $PauseMenu
+@onready var pause_btn: Button = $PauseButton
 
 func _ready() -> void:
 	board.round_won.connect(_on_round_won)
@@ -65,6 +70,8 @@ func _ready() -> void:
 		_go_dock()
 	)
 	victory.to_menu.connect(_on_victory_menu)
+	pause_btn.pressed.connect(_open_pause)
+	pause_menu.to_menu.connect(_on_pause_to_menu)
 	# Abre na tela de inicio; "Jogar" leva pra carta nautica (parada 1) e de
 	# la pra loja comprar tiros.
 	_set_board_visible(false)
@@ -158,9 +165,84 @@ func _on_resume_checkpoint() -> void:
 		_show_map(false)
 	)
 
+# --- Pausa -----------------------------------------------------------------------
+
+## O botao de pausa acompanha a tela aberta (e some onde nao da pra pausar).
+func _process(_delta: float) -> void:
+	var spot := _pause_spot()
+	pause_btn.visible = spot.is_finite()
+	if pause_btn.visible:
+		pause_btn.position = spot
+
+## Onde fica o botao de pausa em cada tela; INF = nao da pra pausar agora
+## (treino, transicoes, telas de fim, tiro no ar).
+## Batalha: embaixo do painel da direita. Loja: na barra do topo, antes do
+## Reroll. Mapa: canto de cima a direita.
+func _pause_spot() -> Vector2:
+	if tutorial.is_running() or pause_menu.visible:
+		return Vector2.INF
+	var s := pause_btn.size
+	if board.visible:
+		if not board.can_pause():
+			return Vector2.INF
+		var r := hud.get_global_rect()
+		return Vector2(r.end.x - s.x, r.end.y + 8.0)
+	if shop.visible:
+		var r := shop.reroll_btn.get_global_rect()
+		return Vector2(r.position.x - s.x - 12.0, r.get_center().y - s.y / 2.0)
+	if level_map.visible:
+		return Vector2(size.x - s.x - 12.0, 12.0)
+	return Vector2.INF
+
+func _can_pause() -> bool:
+	return _pause_spot().is_finite() and not fader.is_busy()
+
+func _open_pause() -> void:
+	if not _can_pause():
+		return
+	# Popups de descricao (almirante, ordem, venda) ficariam por cima da pausa.
+	for w in find_children("*", "Window", true, false):
+		(w as Window).hide()
+	pause_menu.open()
+
+## Pausa -> "Voltar ao menu" confirmado: larga a rodada/loja/mapa e abre o
+## menu inicial. A run em memoria fica pra tras: "Continuar" carrega o
+## checkpoint e "Jogar" comeca outra.
+func _on_pause_to_menu() -> void:
+	fader.swap(func():
+		board.abort_round()
+		_set_board_visible(false)
+		shop.visible = false
+		level_map.visible = false
+		_set_side_bars(false)
+		start_screen.open()
+	)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_on_back_button()
+
+## Botao voltar do Android (quit_on_go_back desligado no projeto): fecha o
+## que estiver aberto antes de pausar; no menu inicial fecha o jogo, como
+## qualquer app.
+func _on_back_button() -> void:
+	if pause_menu.visible:
+		pause_menu.back()
+	elif board.visible and board.pending_order:
+		board.cancel_order()
+	elif _can_pause():
+		_open_pause()
+	elif start_screen.visible and not fader.is_busy():
+		get_tree().quit()
+
+## Esc pausa (mirando uma ordem, o OrderBar usa o Esc antes pra cancelar).
 ## Atalhos de teste, so rodando pelo editor (build de debug):
 ## F1 +$20, F2 vence a rodada atual, F3 revela os navios no sonar.
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and _can_pause():
+		_open_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if not OS.is_debug_build() or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	match event.keycode:
@@ -199,7 +281,7 @@ func _go_dock() -> void:
 	fader.swap(func():
 		_set_board_visible(false)
 		_set_side_bars(false)
-		dock.play(Game.last_stars)
+		dock.play(Game.last_stars, Game.last_earnings)
 		Sfx.play_music(&"porto")
 	)
 
