@@ -49,7 +49,7 @@ func _ready() -> void:
 	shop.closed.connect(_on_shop_closed)
 	level_map.closed.connect(_on_map_closed)
 	level_map.resume_requested.connect(_on_resume_checkpoint)
-	dock.finished.connect(_open_map)
+	dock.finished.connect(_after_dock)
 	sink.finished.connect(_show_game_over)
 	admiral_bar.sell_requested.connect(_on_sell_admiral)
 	order_bar.bind(board)
@@ -294,6 +294,11 @@ func _on_victory_menu() -> void:
 		_set_side_bars(false)
 		start_screen.open()
 	)
+
+## Pausa natural entre rodadas: vez do anuncio (Ads decide se mostra; sem
+## anuncio segue direto para a carta nautica).
+func _after_dock() -> void:
+	Ads.between_rounds(_open_map)
 
 ## Navio atracou (ou o jogador pulou a animacao): avanca a rodada e abre a
 ## carta nautica ja com a rodada seguinte configurada; o navio navega da
