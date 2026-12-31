@@ -4,8 +4,8 @@ class_name BossFog
 
 func _init() -> void:
 	id = &"fog_boss"
-	display_name = "Nevoa"
-	description = "Nevoa densa cobre o mar: sonar inutilizado nesta rodada."
+	display_name = "Névoa"
+	description = "Névoa densa cobre o mar: sonar inutilizado nesta rodada."
 
 func modify_sonar(_n: int) -> int:
 	return 0

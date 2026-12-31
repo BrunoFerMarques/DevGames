@@ -4,8 +4,8 @@ class_name AdmiralSteel
 
 func _init() -> void:
 	id = &"steel"
-	display_name = "Almirante Aco"
-	description = "+5 chips fixos em todo acerto."
+	display_name = "Almirante Aço"
+	description = "+5 fichas fixas em todo acerto."
 	portrait = preload("res://sprites/almirantes/almirante_aco.png")
 
 func on_shot(ctx: Dictionary) -> void:

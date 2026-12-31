@@ -21,7 +21,7 @@ func _ready() -> void:
 	resume_btn.pressed.connect(func(): resume.emit())
 
 func open(score: int, target: int) -> void:
-	stats_label.text = "Pontuacao final: %d / %d" % [score, target]
+	stats_label.text = "Pontuação final: %d / %d" % [score, target]
 	resume_btn.visible = Game.has_checkpoint()
 	if resume_btn.visible:
 		resume_btn.text = "Voltar ao checkpoint (Setor %d)" % Game.checkpoint["ante"]
